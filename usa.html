@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Most Hated NHL Team by State — Canada Sports Betting</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Interactive map showing the most hated NHL team in every U.S. state, based on search behavior + rivalry mapping." />
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+
+  <style>
+    :root{
+      /* Hockey / broadcast look */
+      --bgTop:#07162a;
+      --bgBottom:#020913;
+      --cardTop:#0e213d;
+      --cardBottom:#081426;
+
+      --ink:#f5f7fb;
+      --muted:#9aa6bf;
+      --border:rgba(255,255,255,.08);
+      --border2:rgba(255,255,255,.12);
+      --shadow:0 20px 60px rgba(0,0,0,.55);
+
+      --radius:18px;
+      --accent:#d71920;
+      --ice:#2b6cb0;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+      color:var(--ink);
+      background:
+        radial-gradient(1100px 600px at 50% -200px, rgba(43,108,176,.35), transparent 62%),
+        radial-gradient(900px 520px at 85% 25%, rgba(215,25,32,.12), transparent 60%),
+        linear-gradient(180deg,var(--bgTop),var(--bgBottom));
+    }
+
+    .wrap{
+      max-width:1100px;
+      margin:0 auto;
+      padding:26px 16px 40px;
+    }
+
+    header{
+      text-align:center;
+      padding:4px 0 14px;
+    }
+    h1{
+      margin:0;
+      font-size:clamp(28px, 2.8vw, 40px);
+      font-weight:950;
+      letter-spacing:-.02em;
+    }
+
+    .card{
+      background:linear-gradient(180deg,var(--cardTop),var(--cardBottom));
+      border:1px solid var(--border);
+      border-radius:var(--radius);
+      box-shadow:var(--shadow);
+      overflow:hidden;
+    }
+
+    /* MAP */
+    .map-wrap{ padding:16px; }
+    .map-frame{
+      background:rgba(0,0,0,.18);
+      border:1px solid var(--border);
+      border-radius:14px;
+      overflow:hidden;
+      position:relative;
+    }
+    .map-frame:before{
+      content:"";
+      position:absolute; inset:-30px;
+      background:
+        radial-gradient(600px 340px at 30% 10%, rgba(43,108,176,.18), transparent 60%),
+        radial-gradient(620px 360px at 70% 90%, rgba(215,25,32,.12), transparent 62%);
+      filter:blur(10px);
+      opacity:.9;
+      pointer-events:none;
+    }
+    svg{width:100%; height:auto; display:block; position:relative; z-index:1;}
+
+    /* PILLS */
+    .pills{
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+      padding:12px 14px 6px;
+      border-top:1px solid rgba(255,255,255,.06);
+    }
+    .pill{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      font-size:11.5px;
+      font-weight:900;
+      padding:6px 10px;
+      border-radius:999px;
+      background:rgba(255,255,255,.06);
+      border:1px solid var(--border);
+      white-space:nowrap;
+      user-select:none;
+    }
+    .sw{
+      width:10px; height:10px; border-radius:3px;
+      border:1px solid rgba(255,255,255,.16);
+      background:#fff;
+      box-shadow:0 6px 18px rgba(0,0,0,.35);
+    }
+
+    .hint{
+      padding:4px 14px 0;
+      font-size:11px;
+      color:rgba(245,247,251,.78);
+      font-weight:800;
+    }
+
+    /* TABLE */
+    .lists{
+      padding:14px;
+      display:grid;
+      gap:12px;
+      grid-template-columns:repeat(4,1fr);
+    }
+    @media(max-width:1100px){ .lists{grid-template-columns:repeat(3,1fr);} }
+    @media(max-width:820px){ .lists{grid-template-columns:repeat(2,1fr);} }
+    @media(max-width:520px){ .lists{grid-template-columns:1fr;} }
+
+    .col{
+      background:rgba(255,255,255,.04);
+      border:1px solid var(--border);
+      border-radius:12px;
+      padding:10px 12px;
+      min-width:0;
+    }
+    .row{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:10px;
+      padding:7px 6px;
+      border-bottom:1px dashed rgba(255,255,255,.10);
+      font-size:12.5px;
+      line-height:1.25;
+    }
+    .row:last-child{border-bottom:none}
+
+    .name{
+      flex:0 0 38%;
+      min-width:0;
+      font-weight:950;
+      color:rgba(245,247,251,.92);
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+    .val{
+      flex:1 1 62%;
+      min-width:0;
+      font-weight:950;
+      color:rgba(226,232,247,.92);
+      text-align:right;
+      white-space:normal;
+      word-break:break-word;
+    }
+
+    /* FOOTER */
+    .footer{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      padding:14px;
+      border-top:1px solid rgba(255,255,255,.06);
+      font-size:11px;
+      color:var(--muted);
+    }
+    .footer a{
+      color:#8ec5ff;
+      text-decoration:none;
+      border-bottom:1px dotted rgba(142,197,255,.5);
+      font-weight:900;
+    }
+    .footer img{
+      height:54px;
+      width:auto;
+      display:block;
+      filter: drop-shadow(0 10px 18px rgba(0,0,0,.45));
+    }
+
+    /* EMBED */
+    .embed{
+      padding:12px 14px 16px;
+      border-top:1px solid rgba(255,255,255,.06);
+      background:rgba(0,0,0,.10);
+    }
+    .embed-btn{
+      appearance:none;
+      border:1px solid rgba(255,255,255,.14);
+      background:linear-gradient(90deg, rgba(215,25,32,.95), rgba(43,108,176,.88));
+      color:#07162a;
+      font-weight:950;
+      padding:10px 12px;
+      border-radius:12px;
+      cursor:pointer;
+      box-shadow:0 14px 30px rgba(0,0,0,.30);
+    }
+    .embed-btn:hover{ filter:brightness(1.03); transform:translateY(-1px); }
+    .embed-panel[hidden]{display:none}
+    .embed-panel{
+      margin-top:10px;
+      border:1px solid rgba(255,255,255,.12);
+      border-radius:14px;
+      overflow:hidden;
+      background:rgba(1,7,18,.55);
+    }
+    .embed-panel .hint2{
+      padding:10px 12px;
+      font-size:11px;
+      color:rgba(245,247,251,.72);
+      border-bottom:1px solid rgba(255,255,255,.08);
+    }
+    .embed-panel textarea{
+      width:100%;
+      height:130px;
+      padding:10px 12px;
+      border:0;
+      outline:none;
+      resize:none;
+      background:transparent;
+      color:rgba(245,247,251,.92);
+      font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+    }
+
+    /* TOOLTIP */
+    .tooltip{
+      position:absolute;
+      pointer-events:none;
+      display:none;
+      z-index:999;
+      background:rgba(2,9,19,.92);
+      border:1px solid rgba(255,255,255,.14);
+      border-radius:14px;
+      padding:10px 12px;
+      box-shadow:0 16px 40px rgba(0,0,0,.45);
+      max-width:320px;
+      backdrop-filter: blur(8px);
+    }
+    .tooltip strong{
+      display:block;
+      font-weight:950;
+      margin-bottom:4px;
+      color:rgba(245,247,251,.95);
+    }
+    .tooltip .muted{
+      margin-top:4px;
+      font-size:11px;
+      color:rgba(245,247,251,.72);
+      line-height:1.35;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Most Hated NHL Team by State</h1>
+    </header>
+
+    <div class="card">
+      <div class="map-wrap">
+        <div class="map-frame">
+          <svg id="map" viewBox="0 0 975 610" role="img" aria-label="Map of most hated NHL team by U.S. state"></svg>
+        </div>
+      </div>
+
+      <div class="pills" id="pills"></div>
+      <div class="hint">Tip: hover a state to see the “most hated” team.</div>
+
+      <div class="lists" id="lists"></div>
+
+      <div class="footer">
+        <div>
+          SOURCE: <strong style="color:rgba(245,247,251,.92)">CANADA SPORTS BETTING</strong> ·
+          <a href="https://www.canadasportsbetting.ca/" target="_blank" rel="noopener">canadasportsbetting.ca</a>
+        </div>
+        <img src="https://i.postimg.cc/5t31Z1JT/canada-sports-betting-logo.png" alt="Canada Sports Betting logo">
+      </div>
+
+      <div class="embed">
+        <button class="embed-btn" id="embedToggle" type="button" aria-controls="embedPanel" aria-expanded="false">
+          Get embed code
+        </button>
+        <div class="embed-panel" id="embedPanel" hidden>
+          <div class="hint2">Copy/paste this iframe. Replace the <strong>src</strong> with your hosted URL.</div>
+          <textarea id="embedCode" readonly onclick="this.select()"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tt" class="tooltip"></div>
+
+<script>
+/* =============================
+   UPDATE THIS AFTER HOSTING
+============================= */
+const CANONICAL_URL = "https://YOUR-USERNAME.github.io/hated-nhl-teams/us.html";
+
+/* =============================
+   Team colors + logos (ESPN CDN)
+============================= */
+const TEAM_COLOR = {
+  "Anaheim Ducks":"#F47A38",
+  "Chicago Blackhawks":"#CF0A2C",
+  "Colorado Avalanche":"#6F263D",
+  "Detroit Red Wings":"#CE1126",
+  "Montreal Canadiens":"#AF1E2D",
+  "New York Islanders":"#00539B",
+  "Philadelphia Flyers":"#F74902",
+  "Pittsburgh Penguins":"#FFB81C",
+  "San Jose Sharks":"#006D75",
+  "St. Louis Blues":"#002F87",
+  "Tampa Bay Lightning":"#002868",
+  "Toronto Maple Leafs":"#00205B",
+  "Vancouver Canucks":"#00205B",
+  "Vegas Golden Knights":"#B4975A",
+  "Washington Capitals":"#041E42"
+};
+
+const LOGO = {
+  "Anaheim Ducks":"https://a.espncdn.com/i/teamlogos/nhl/500/ana.png",
+  "Chicago Blackhawks":"https://a.espncdn.com/i/teamlogos/nhl/500/chi.png",
+  "Colorado Avalanche":"https://a.espncdn.com/i/teamlogos/nhl/500/col.png",
+  "Detroit Red Wings":"https://a.espncdn.com/i/teamlogos/nhl/500/det.png",
+  "Montreal Canadiens":"https://a.espncdn.com/i/teamlogos/nhl/500/mtl.png",
+  "New York Islanders":"https://a.espncdn.com/i/teamlogos/nhl/500/nyi.png",
+  "Philadelphia Flyers":"https://a.espncdn.com/i/teamlogos/nhl/500/phi.png",
+  "Pittsburgh Penguins":"https://a.espncdn.com/i/teamlogos/nhl/500/pit.png",
+  "San Jose Sharks":"https://a.espncdn.com/i/teamlogos/nhl/500/sjs.png",
+  "St. Louis Blues":"https://a.espncdn.com/i/teamlogos/nhl/500/stl.png",
+  "Tampa Bay Lightning":"https://a.espncdn.com/i/teamlogos/nhl/500/tb.png",
+  "Toronto Maple Leafs":"https://a.espncdn.com/i/teamlogos/nhl/500/tor.png",
+  "Vancouver Canucks":"https://a.espncdn.com/i/teamlogos/nhl/500/van.png",
+  "Vegas Golden Knights":"https://a.espncdn.com/i/teamlogos/nhl/500/vgk.png",
+  "Washington Capitals":"https://a.espncdn.com/i/teamlogos/nhl/500/wsh.png"
+};
+
+/* =============================
+   Data: state -> most hated team
+============================= */
+const STATE_ROWS = [
+  {state:"Alabama", rival:"St. Louis Blues"},
+  {state:"Alaska", rival:"Colorado Avalanche"},
+  {state:"Arizona", rival:"Detroit Red Wings"},
+  {state:"Arkansas", rival:"Colorado Avalanche"},
+  {state:"California", rival:"Anaheim Ducks"},
+  {state:"Colorado", rival:"Detroit Red Wings"},
+  {state:"Connecticut", rival:"Montreal Canadiens"},
+  {state:"Delaware", rival:"Pittsburgh Penguins"},
+  {state:"Florida", rival:"Tampa Bay Lightning"},
+  {state:"Georgia", rival:"Tampa Bay Lightning"},
+  {state:"Hawaii", rival:"Detroit Red Wings"},
+  {state:"Idaho", rival:"Detroit Red Wings"},
+  {state:"Illinois", rival:"Detroit Red Wings"},
+  {state:"Indiana", rival:"Detroit Red Wings"},
+  {state:"Iowa", rival:"Colorado Avalanche"},
+  {state:"Kansas", rival:"Detroit Red Wings"},
+  {state:"Kentucky", rival:"St. Louis Blues"},
+  {state:"Louisiana", rival:"Colorado Avalanche"},
+  {state:"Maine", rival:"Montreal Canadiens"},
+  {state:"Maryland", rival:"Pittsburgh Penguins"},
+  {state:"Massachusetts", rival:"Montreal Canadiens"},
+  {state:"Michigan", rival:"Chicago Blackhawks"},
+  {state:"Minnesota", rival:"Colorado Avalanche"},
+  {state:"Mississippi", rival:"Colorado Avalanche"},
+  {state:"Missouri", rival:"Chicago Blackhawks"},
+  {state:"Montana", rival:"Detroit Red Wings"},
+  {state:"Nebraska", rival:"Detroit Red Wings"},
+  {state:"Nevada", rival:"San Jose Sharks"},
+  {state:"New Hampshire", rival:"Montreal Canadiens"},
+  {state:"New Jersey", rival:"New York Islanders"},
+  {state:"New Mexico", rival:"Detroit Red Wings"},
+  {state:"New York", rival:"Toronto Maple Leafs"},
+  {state:"North Carolina", rival:"Washington Capitals"},
+  {state:"North Dakota", rival:"Colorado Avalanche"},
+  {state:"Ohio", rival:"Pittsburgh Penguins"},
+  {state:"Oklahoma", rival:"Colorado Avalanche"},
+  {state:"Oregon", rival:"Vancouver Canucks"},
+  {state:"Pennsylvania", rival:"Philadelphia Flyers"},
+  {state:"Rhode Island", rival:"Montreal Canadiens"},
+  {state:"South Carolina", rival:"Washington Capitals"},
+  {state:"South Dakota", rival:"Colorado Avalanche"},
+  {state:"Tennessee", rival:"St. Louis Blues"},
+  {state:"Texas", rival:"Colorado Avalanche"},
+  {state:"Utah", rival:"Vegas Golden Knights"},
+  {state:"Vermont", rival:"Montreal Canadiens"},
+  {state:"Virginia", rival:"Pittsburgh Penguins"},
+  {state:"Washington", rival:"Vancouver Canucks"},
+  {state:"West Virginia", rival:"Philadelphia Flyers"},
+  {state:"Wisconsin", rival:"Colorado Avalanche"},
+  {state:"Wyoming", rival:"Detroit Red Wings"}
+];
+
+const ROW_BY_STATE = Object.fromEntries(STATE_ROWS.map(r => [r.state, r]));
+
+/* =============================
+   Helpers: color tweak
+============================= */
+function hexToRgb(hex){
+  hex = hex.replace('#','');
+  if(hex.length===3) hex = hex.split('').map(c=>c+c).join('');
+  const n = parseInt(hex,16);
+  return {r:(n>>16)&255,g:(n>>8)&255,b:n&255};
+}
+function rgbToHex({r,g,b}){
+  const h=x=>x.toString(16).padStart(2,'0');
+  return `#${h(r)}${h(g)}${h(b)}`;
+}
+function lighten(hex,t=0.22){
+  const {r,g,b}=hexToRgb(hex);
+  return rgbToHex({
+    r:Math.round(r+(255-r)*t),
+    g:Math.round(g+(255-g)*t),
+    b:Math.round(b+(255-b)*t)
+  });
+}
+function luminance(hex){
+  const {r,g,b}=hexToRgb(hex);
+  const s=[r,g,b].map(v=>{
+    v/=255;
+    return v<=0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055,2.4);
+  });
+  return 0.2126*s[0]+0.7152*s[1]+0.0722*s[2];
+}
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+  }[c]));
+}
+
+/* =============================
+   Build pills (counts)
+============================= */
+const counts = {};
+STATE_ROWS.forEach(r => counts[r.rival] = (counts[r.rival]||0)+1);
+
+const pillOrder = Object.entries(counts)
+  .sort((a,b)=>b[1]-a[1])
+  .map(([team, n]) => ({team, n}));
+
+const pills = document.getElementById("pills");
+pills.innerHTML = pillOrder.map(p => {
+  const c = TEAM_COLOR[p.team] || "#9aa6bf";
+  return `<div class="pill"><span class="sw" style="background:${lighten(c,.15)}"></span>${esc(p.team)} (${p.n})</div>`;
+}).join("");
+
+/* =============================
+   Build 4-column state table
+============================= */
+const lists = document.getElementById("lists");
+const sorted = STATE_ROWS.slice().sort((a,b)=>a.state.localeCompare(b.state));
+
+const COLS = 4;
+const perCol = Math.ceil(sorted.length / COLS);
+
+for(let i=0;i<COLS;i++){
+  const chunk = sorted.slice(i*perCol,(i+1)*perCol);
+  const col = document.createElement("div");
+  col.className = "col";
+  col.innerHTML = chunk.map(r => `
+    <div class="row">
+      <div class="name" title="${esc(r.state)}">${esc(r.state)}</div>
+      <div class="val">${esc(r.rival)}</div>
+    </div>
+  `).join("");
+  lists.appendChild(col);
+}
+
+/* =============================
+   Map render (US Atlas)
+============================= */
+const svg = d3.select("#map");
+const tooltip = d3.select("#tt");
+const width = 975, height = 610;
+
+const projection = d3.geoAlbersUsa().scale(1300).translate([width/2, height/2]);
+const path = d3.geoPath(projection);
+
+function placeTooltip(event){
+  const rect = tooltip.node().getBoundingClientRect();
+  const pad = 10;
+  let x = event.pageX + 12;
+  let y = event.pageY + 12;
+  if (x + rect.width > window.innerWidth - pad) x = window.innerWidth - rect.width - pad;
+  if (y + rect.height > window.innerHeight - pad) y = window.innerHeight - rect.height - pad;
+  tooltip.style("left", x+"px").style("top", y+"px");
+}
+
+function showTip(event, stateName, team){
+  tooltip
+    .style("display","block")
+    .html(
+      `<strong>${esc(stateName)}</strong>
+       Most hated: <span style="font-weight:950">${esc(team)}</span>
+       <div class="muted">Based on search behavior + rivalry mapping.</div>`
+    );
+  placeTooltip(event);
+}
+
+function hideTip(){ tooltip.style("display","none"); }
+
+d3.json("https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json").then(us => {
+  const states = topojson.feature(us, us.objects.states).features;
+  const defs = svg.append("defs");
+
+  // clipPaths per state (logos)
+  states.forEach(d => {
+    const nm = d.properties.name || "";
+    const id = `cp-${nm.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`;
+    defs.append("clipPath").attr("id", id).append("path").attr("d", path(d));
+    d._clipId = id;
+  });
+
+  // soft halo filter for logos
+  const f = defs.append("filter").attr("id","logoShadow")
+    .attr("x","-20%").attr("y","-20%").attr("width","140%").attr("height","140%");
+  f.append("feDropShadow").attr("dx",0).attr("dy",0).attr("stdDeviation",0.6)
+    .attr("flood-color","#fff").attr("flood-opacity",0.65);
+  f.append("feDropShadow").attr("dx",0.6).attr("dy",1.0).attr("stdDeviation",1.1)
+    .attr("flood-color","#000").attr("flood-opacity",0.28);
+
+  const g = svg.attr("viewBox", `0 0 ${width} ${height}`).append("g");
+
+  const layer = g.selectAll("g.state")
+    .data(states)
+    .join("g")
+    .attr("class","state");
+
+  // fills
+  layer.append("path")
+    .attr("d", path)
+    .attr("fill", d => {
+      const row = ROW_BY_STATE[d.properties.name];
+      const base = row ? (TEAM_COLOR[row.rival] || "#22334a") : "#22334a";
+      return lighten(base, 0.30);
+    });
+
+  // borders
+  layer.append("path").attr("d", path)
+    .attr("fill","none").attr("stroke","#fff").attr("stroke-opacity",0.10)
+    .attr("stroke-width",1.0).attr("stroke-linejoin","round");
+  layer.append("path").attr("d", path)
+    .attr("fill","none").attr("stroke","#000").attr("stroke-opacity",0.18)
+    .attr("stroke-width",1.6).attr("stroke-linejoin","round");
+
+  // hit area (better hover)
+  layer.append("path")
+    .attr("d", path)
+    .attr("fill", "none")
+    .attr("stroke", "transparent")
+    .attr("stroke-width", 10)
+    .style("pointer-events", "stroke");
+
+  // hover outline
+  layer.append("path")
+    .attr("class","hover-outline")
+    .attr("d", path)
+    .attr("fill","none")
+    .attr("stroke","#fff")
+    .attr("stroke-opacity",0)
+    .attr("stroke-width",2.2)
+    .attr("pointer-events","none");
+
+  // Logos layer
+  const gLogos = g.append("g");
+
+  const LIGHTEN_T = 0.30;
+  const LUMI_DARK = 0.50;
+  const LOGO_ALPHA_DARK = 0.60;
+  const LOGO_ALPHA_LIGHT = 0.70;
+  const MIN_SMALL = 54;
+  const MIN_BIG = 70;
+
+  states.forEach(d => {
+    const name = d.properties.name;
+    const row = ROW_BY_STATE[name];
+    if(!row) return;
+
+    const team = row.rival;
+    const logo = LOGO[team];
+    const brand = TEAM_COLOR[team] || "#9aa6bf";
+    if(!logo) return;
+
+    const [[x0,y0],[x1,y1]] = path.bounds(d);
+    const w = Math.max(40, x1-x0), h = Math.max(40, y1-y0);
+    const area = w*h;
+    const small = area < 2400;
+
+    const pad = small ? 0 : Math.max(4, Math.min(w,h) * 0.06);
+    const targetW = small ? MIN_SMALL : Math.max(MIN_BIG, (w - 2*pad));
+    const targetH = small ? MIN_SMALL : Math.max(MIN_BIG, (h - 2*pad));
+    const x = x0 + (w - targetW)/2;
+    const y = y0 + (h - targetH)/2;
+
+    const fill = lighten(brand, LIGHTEN_T);
+    const L = luminance(fill);
+    const blend = (L < LUMI_DARK) ? "screen" : "normal";
+    const alpha = (L < LUMI_DARK) ? LOGO_ALPHA_DARK : LOGO_ALPHA_LIGHT;
+
+    gLogos.append("image")
+      .attr("href", logo)
+      .attr("x", x).attr("y", y)
+      .attr("width", targetW).attr("height", targetH)
+      .attr("opacity", alpha)
+      .style("mix-blend-mode", blend)
+      .style("pointer-events","none")
+      .attr("preserveAspectRatio","xMidYMid meet")
+      .attr("clip-path", `url(#${d._clipId})`)
+      .attr("filter","url(#logoShadow)");
+  });
+
+  // Tooltip interactions
+  layer.on("mousemove", (event, d) => {
+      const row = ROW_BY_STATE[d.properties.name];
+      if(!row){ hideTip(); return; }
+      showTip(event, d.properties.name, row.rival);
+      d3.select(event.currentTarget).select(".hover-outline").attr("stroke-opacity", .45);
+    })
+    .on("mouseout", (event) => {
+      hideTip();
+      d3.select(event.currentTarget).select(".hover-outline").attr("stroke-opacity", 0);
+    });
+
+}).catch(err => console.error("US topojson failed:", err));
+
+/* =============================
+   Embed code
+============================= */
+const embedToggle = document.getElementById("embedToggle");
+const embedPanel  = document.getElementById("embedPanel");
+const embedCode   = document.getElementById("embedCode");
+
+embedCode.value =
+`<iframe
+  src="${CANONICAL_URL}"
+  title="Most Hated NHL Team by State — Canada Sports Betting"
+  width="100%" height="980"
+  style="border:0;overflow:hidden;display:block;width:100%;"
+  loading="lazy"></iframe>`;
+
+embedToggle.addEventListener("click", () => {
+  const hidden = embedPanel.hasAttribute("hidden");
+  if(hidden){
+    embedPanel.removeAttribute("hidden");
+    embedToggle.setAttribute("aria-expanded","true");
+    embedToggle.textContent = "Hide embed code";
+  }else{
+    embedPanel.setAttribute("hidden","");
+    embedToggle.setAttribute("aria-expanded","false");
+    embedToggle.textContent = "Get embed code";
+  }
+});
+</script>
+</body>
+</html>
